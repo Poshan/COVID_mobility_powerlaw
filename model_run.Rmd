@@ -1,0 +1,356 @@
+---
+title: "Spatiotemporal Modeling of COVID-19 Cases - using surveillance package"
+author: "Poshan Niraula"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: hide
+    theme: united
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 10,
+  fig.height = 6
+)
+```
+
+# Introduction
+
+This analysis applies endemic-epidemic (hhh4) modeling to London COVID-19 data following Meyer & Held (2014). We model weekly case counts across 983 MSOAs, decomposing transmission into endemic (background), autoregressive (within-area), and neighborhood (spatial) components.
+
+# Data Preparation
+
+## Load Libraries
+```{r load-libraries}
+library(surveillance)
+library(sp)
+library(sf)
+library(dplyr)
+library(arrow)
+library(spdep)
+library(lubridate)
+library(tidyr)
+library(purrr)
+library(knitr)
+```
+
+## Helper Functions
+```{r helper-functions}
+# Create matrix from data frame
+create_matrix <- function(df, date_col, area_col, value_col, fill_value = 0) {
+  df |>
+    select(all_of(c(date_col, area_col, value_col))) |>
+    arrange(.data[[date_col]], .data[[area_col]]) |>
+    pivot_wider(names_from = all_of(area_col), 
+                values_from = all_of(value_col), 
+                values_fill = fill_value) |>
+    select(-all_of(date_col)) |>
+    as.matrix()
+}
+
+# Compute RMSE
+compute_rmse <- function(fit, obs) {
+  preds <- fitted(fit)
+  sqrt(mean((obs - preds)^2))
+}
+
+# Get model diagnostics
+get_diagnostics <- function(fit, obs, model_name) {
+  data.frame(
+    Model = model_name,
+    AIC = AIC(fit),
+    RMSE = compute_rmse(fit, obs),
+    LogLik = as.numeric(logLik(fit))
+  )
+}
+```
+
+## Load and Process Data
+```{r load-data}
+df <- read_parquet("data/processed_data/lagged/df_lagged.parquet")
+df$spatial_lag <- as.vector(df$spatial_lag)
+df$MobilityLag <- as.vector(df$MobilityLag)
+
+msoa <- read_sf('data/Boundary/MSOA_2011_London_gen_MHW.shp') |> 
+  filter(MSOA11CD %in% unique(df$areaCode))
+
+dates <- sort(unique(df$date))
+areas <- sort(unique(df$areaCode))
+```
+
+**Data summary**: `r length(dates)` weeks, `r length(areas)` MSOAs, total cases: `r format(sum(df$cases), big.mark=",")`
+
+## Create Model Components
+```{r create-components}
+# Counts matrix
+counts_matrix <- create_matrix(df, "date", "areaCode", "cases")
+colnames(counts_matrix) <- areas
+
+# Population matrix
+population_vec <- df |>
+  distinct(areaCode, Population) |>
+  arrange(areaCode) |>
+  pull(Population)
+
+pop_frac <- population_vec / sum(population_vec)
+population_matrix <- matrix(rep(pop_frac, nrow(counts_matrix)), 
+                           nrow = nrow(counts_matrix), byrow = TRUE)
+
+# Neighborhood structure
+msoa_nb <- poly2nb(st_make_valid(msoa), queen = TRUE)
+msoa_adjmat <- nb2mat(msoa_nb, style = "B", zero.policy = TRUE)
+msoa_nbOrder <- nbOrder(msoa_adjmat, maxlag = max(card(msoa_nb)))
+colnames(msoa_nbOrder) <- rownames(msoa_nbOrder) <- areas
+
+# Map object
+msoa_sp <- as(msoa, "Spatial")
+msoa_sp <- msoa_sp[match(areas, msoa_sp$MSOA11CD), ]
+row.names(msoa_sp) <- msoa_sp$MSOA11CD
+
+# Activity matrix
+activity_matrix <- create_matrix(df, "date", "areaCode", "weekly_mean_activity")
+```
+
+## Create sts Object
+```{r create-sts}
+london_sts <- sts(
+  observed = counts_matrix,
+  start = c(year(min(dates)), isoweek(min(dates))),
+  frequency = 52,
+  population = population_matrix,
+  neighbourhood = msoa_nbOrder,
+  map = msoa_sp
+)
+```
+
+# Exploratory Visualization
+```{r visualize-data, fig.height=8}
+par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+
+# Time series
+plot(london_sts, type = observed ~ time, main = "Weekly Cases - All London")
+
+# Spatial distribution
+plot(london_sts, type = observed ~ unit, population = population_vec / 100000,
+     main = "Total Incidence per 100k")
+
+# Top areas time series
+high_case_msoas <- which(colSums(observed(london_sts)) > 100)
+plot(london_sts, type = observed ~ time | unit, units = high_case_msoas[1:4],
+     main = "Top 4 Affected MSOAs")
+```
+
+# Model Fitting
+
+## 1. Baseline Model
+
+Basic hhh4 model with geographic neighbors only.
+```{r fit-basic}
+covid_model_basic <- list(
+  end = list(f = addSeason2formula(~1 + t, period = 52),
+             offset = population(london_sts)),
+  ar = list(f = ~1),
+  ne = list(f = ~1, weights = neighbourhood(london_sts) == 1),
+  family = "NegBin1"
+)
+
+covid_fit_basic <- hhh4(london_sts, covid_model_basic)
+```
+
+**Results**: 
+- Autoregressive (λ): `r round(exp(coef(covid_fit_basic)["ar.1"]), 3)`
+- Neighborhood (φ): `r round(exp(coef(covid_fit_basic)["ne.1"]), 3)`
+- Overdispersion (ψ): `r round(coef(covid_fit_basic)["overdisp"], 3)`
+
+## 2. Activity Covariate Models
+- Testing two mobility measures: raw activity vs mobility-weighted activity (MobilityLag).
+- Testing activity in endemic vs autoregressive components.
+
+```{r create-covariate-matrices}
+activity_matrix <- create_matrix(df, "date", "areaCode", "weekly_mean_activity")
+mobilitylag_matrix <- create_matrix(df, "date", "areaCode", "MobilityLag")
+
+```
+```{r fit-activity-models}
+# Function to fit all covariate combinations
+fit_covariate_models <- function(covariate_matrix, covariate_name) {
+  Moptions <- c("unchanged", "Moffset", "Mcovar")
+  MmodelGrid <- expand.grid(end = Moptions, ar = Moptions)
+  
+  fits <- apply(MmodelGrid, 1, function(options) {
+    updatecomp <- function(comp, option) switch(option,
+      "unchanged" = list(),
+      "Moffset" = list(offset = comp$offset * covariate_matrix),
+      "Mcovar" = list(f = update(comp$f, ~. + log(mobility))))
+    update(covid_fit_basic,
+      end = updatecomp(covid_fit_basic$control$end, options[1]),
+      ar = updatecomp(covid_fit_basic$control$ar, options[2]),
+      data = list(mobility = covariate_matrix))
+  })
+  
+  names(fits) <- paste0(covariate_name, "_", apply(MmodelGrid, 1, paste, collapse="|"))
+  return(fits)
+}
+
+# Fit both
+activity_fits <- fit_covariate_models(activity_matrix, "Activity")
+mobilitylag_fits <- fit_covariate_models(mobilitylag_matrix, "MobilityLag")
+
+# Compare
+all_covariate_fits <- c(activity_fits, mobilitylag_fits)
+```
+
+```{r compare-covariates}
+obs <- observed(london_sts)[-1, ]
+
+covariate_comparison <- map_dfr(names(all_covariate_fits), function(name) {
+  get_diagnostics(all_covariate_fits[[name]], obs, name)
+}) |>
+  arrange(AIC)
+
+kable(covariate_comparison, digits = 2, caption = "Covariate Comparison")
+
+# Select best overall
+best_activity <- all_covariate_fits[[covariate_comparison$Model[1]]]
+```
+
+**Best covariate**: `r covariate_comparison$Model[1]`
+
+
+**Best model**: Mcovar|unchanged - Activity as log-covariate in endemic component only. This suggests higher mobility increases background/imported cases rather than affecting local reproduction rates. AIC improvement: `r round(AIC(covid_fit_basic) - AIC(best_activity), 1)`.
+
+
+## 3. Mobility-Based Weights
+
+Replace geographic adjacency with OD-matrix flows.
+```{r fit-mobility-weights}
+source("R/create_graph.R")
+mobility_nbOrder <- mobility_weights_matrix
+
+# Fit with both covariates
+activity_mobility_wt <- update(activity_fits[['Activity_Mcovar|unchanged']],
+  ne = list(f = ~1, weights = mobility_nbOrder))
+
+mobilitylag_mobility_wt <- update(mobilitylag_fits[['MobilityLag_Mcovar|unchanged']],
+  ne = list(f = ~1, weights = mobility_nbOrder))
+```
+**Comparison**: OD-matrix weights vs geographic adjacency for best covariate models.
+
+
+
+
+## 4. Power-Law Weights (Final Model)
+
+Estimate distance decay of transmission.
+```{r fit-powerlaw}
+activity_powerlaw <- update(activity_fits[['Activity_Mcovar|unchanged']],
+  ne = list(weights = W_powerlaw(maxlag = 5)))
+
+mobilitylag_powerlaw <- update(mobilitylag_fits[['MobilityLag_Mcovar|unchanged']],
+  ne = list(weights = W_powerlaw(maxlag = 5)))
+
+# Extract decay parameters
+activity_decay <- coef(activity_powerlaw)["neweights.d"]
+mobilitylag_decay <- coef(mobilitylag_powerlaw)["neweights.d"]
+```
+
+**Power-law decay**:
+- Activity: d = `r round(activity_decay, 2)`
+- MobilityLag: d = `r round(mobilitylag_decay, 2)`
+
+
+Strong decay indicates transmission primarily local.
+
+# Model Comparison
+```{r model-comparison}
+obs <- observed(london_sts)[-1, ]
+
+comparison_df <- bind_rows(
+  get_diagnostics(covid_fit_basic, obs, "1. Baseline"),
+  get_diagnostics(activity_fits[['Activity_Mcovar|unchanged']], obs, "2a. Activity (endemic)"),
+  get_diagnostics(mobilitylag_fits[['MobilityLag_Mcovar|unchanged']], obs, "2b. MobilityLag (endemic)"),
+  get_diagnostics(activity_mobility_wt, obs, "3a. Activity + OD weights"),
+  get_diagnostics(mobilitylag_mobility_wt, obs, "3b. MobilityLag + OD weights"),
+  get_diagnostics(activity_powerlaw, obs, "4a. Activity + Power-law"),
+  get_diagnostics(mobilitylag_powerlaw, obs, "4b. MobilityLag + Power-law")
+) |>
+  arrange(AIC)
+
+kable(comparison_df, digits = 2, caption = "Full Model Comparison")
+
+# Select best overall
+best_model_name <- comparison_df$Model[1]
+covid_fit_final <- if(grepl("Activity", best_model_name)) {
+  if(grepl("Power-law", best_model_name)) activity_powerlaw else activity_mobility_wt
+} else {
+  if(grepl("Power-law", best_model_name)) mobilitylag_powerlaw else mobilitylag_mobility_wt
+}
+```
+
+**Final model selected**: Power-law weights with activity in endemic component.
+
+# Final Model Results
+```{r final-model-summary}
+summary(covid_fit_final, idx2Exp = TRUE, amplitudeShift = TRUE, maxEV = TRUE)
+```
+
+## Component Decomposition
+```{r component-decomposition}
+plot(covid_fit_final, type = "fitted", total = TRUE) -> final_fit_comp
+final_props <- colSums(final_fit_comp$Overall)[3:5] / sum(final_fit_comp$Overall[,1])
+
+prop_df <- data.frame(
+  Component = c("Endemic", "Autoregressive", "Neighborhood"),
+  Proportion = final_props,
+  Percentage = paste0(round(final_props * 100, 1), "%")
+)
+
+kable(prop_df, row.names = FALSE, caption = "Mean Component Contributions")
+```
+
+## Visualizations
+
+### Seasonality
+```{r plot-seasonality, fig.height=5}
+plot(covid_fit_final, type = "season", components = "end",
+     main = "Seasonal Effect on Endemic Component")
+```
+
+### Spatial Decay
+```{r plot-decay, fig.height=5}
+plot(covid_fit_final, type = "neweights",
+     main = "Power-Law Distance Decay of Transmission")
+```
+
+### Fitted Components (Top Areas)
+```{r plot-fitted-top, fig.height=8}
+top_areas <- order(colSums(observed(london_sts)), decreasing = TRUE)[1:6]
+par(mfrow = c(2, 3), mar = c(3, 4, 2, 1))
+plot(covid_fit_final, type = "fitted", units = top_areas,
+     hide0s = TRUE, legend = 1)
+```
+
+### Overall Fit
+```{r plot-fitted-total, fig.height=6}
+plot(covid_fit_final, type = "fitted", total = TRUE)
+```
+
+# Conclusions
+
+1. **Activity matters**: Including mobility/activity in endemic component substantially improves fit (AIC reduced by = `r round(AIC(covid_fit_basic) - AIC(best_activity), 1)`)
+
+2. **Spatial transmission dominates**: Neighborhood component explains `r round(final_props["epi.neighbours"]*100, 1)`% of cases, indicating strong between-MSOA spread
+
+3. **Strong distance decay**: Power-law parameter d = `r round(decay_param, 2)` suggests transmission drops rapidly beyond first-order neighbors
+
+4. **Seasonality present**: Peak transmission in `r ifelse(coef(covid_fit_powerlaw)["end.s(2 * pi * t/52)"] < 0, "winter", "summer")` months
+
+# Session Info
+```{r session-info}
+sessionInfo()
+```
