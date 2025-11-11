@@ -8,6 +8,7 @@ output:
     toc_float: true
     code_folding: hide
     theme: united
+bibliography: references.bib
 ---
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(
@@ -21,7 +22,7 @@ knitr::opts_chunk$set(
 
 # Introduction
 
-This analysis applies endemic-epidemic (hhh4) modeling to London COVID-19 data following Meyer & Held (2014). We model weekly case counts across 983 MSOAs, decomposing transmission into endemic (background), autoregressive (within-area), and neighborhood (spatial) components.
+This analysis applies endemic-epidemic (hhh4) modeling to London COVID-19 data following @meyer2014power. We model weekly case counts across 983 MSOAs, decomposing transmission into endemic (background), autoregressive (within-area), and neighborhood (spatial) components.
 
 # Data Preparation
 

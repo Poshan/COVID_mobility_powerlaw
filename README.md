@@ -11,13 +11,13 @@ We have applied the daily movement/activity data from Mapbox, which is calculate
 
 ## Overview
 
-This repository contains the R code for analyzing the relationship between human mobility patterns and COVID-19 incidence rates in London during 2020. The analysis uses the endemic-epidemic approach of @heldandMeyer .
+This repository contains the R code for analyzing the relationship between human mobility patterns and COVID-19 incidence rates in London during 2020. The analysis uses the endemic-epidemic approach of @heldandMeyer.
 
 ## Project Structure
 
 ```
 
-├── R               # Core modeling scripts
+├── R               
 │   ├── create_graph.R          # Create spatial neighborhood graphs
 ├── data/                      # Data directory 
 │   ├──Boundary: are the boudaries of 983 MSOAs in Greater London Area. 
@@ -72,7 +72,6 @@ library(classInt)    # Classification intervals
 
 3. **Boundary Data**: MSOA and LAD shapefiles
    - MSOA 2011 boundaries for London
-   - Local Authority District boundaries
 
 4. **Origin-Destination Matrices**: Travel patterns during COVID-19
    - Source: ONS travel-to-work estimates
