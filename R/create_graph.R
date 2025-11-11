@@ -211,9 +211,9 @@ london_df <- london_df |>
     by = c("areaCode" = "MSOA11CD")
   )
 
-# Create numeric LAD IDs
-lad_list <- lad$LAD11CD
-london_df$lad_id <- create_numeric_id(london_df$LAD11CD, lad_list)
+# # Create numeric LAD IDs
+# lad_list <- lad$LAD11CD
+# london_df$lad_id <- create_numeric_id(london_df$LAD11CD, lad_list)
 
 # Month index (for seasonal effects if needed)
 london_df$month <- as.integer(format(as.Date(london_df$date), "%m"))
