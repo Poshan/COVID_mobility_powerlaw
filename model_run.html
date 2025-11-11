@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Poshan Niraula">
-<meta name="dcterms.date" content="2025-11-10">
+<meta name="dcterms.date" content="2025-11-11">
 
 <title>Spatiotemporal Modeling of COVID-19 Cases - using surveillance package</title>
 <style>
@@ -57,7 +57,27 @@ div.sourceCode
 @media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
-</style>
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
 
 
 <script src="model_run_files/libs/clipboard/clipboard.min.js"></script>
@@ -100,7 +120,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">November 10, 2025</p>
+      <p class="date">November 11, 2025</p>
     </div>
   </div>
   
@@ -114,7 +134,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <section id="introduction" class="level1">
 <h1>Introduction</h1>
-<p>This analysis applies endemic-epidemic (hhh4) modeling to London COVID-19 data following Meyer &amp; Held (2014). We model weekly case counts across 983 MSOAs, decomposing transmission into endemic (background), autoregressive (within-area), and neighborhood (spatial) components.</p>
+<p>This analysis applies endemic-epidemic (hhh4) modeling to London COVID-19 data following <span class="citation" data-cites="meyer2014power">Meyer and Held (<a href="#ref-meyer2014power" role="doc-biblioref">2014</a>)</span>. We model weekly case counts across 983 MSOAs, decomposing transmission into endemic (background), autoregressive (within-area), and neighborhood (spatial) components.</p>
 </section>
 <section id="data-preparation" class="level1">
 <h1>Data Preparation</h1>
@@ -278,80 +298,54 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="activity-covariate-models" class="level2">
 <h2 class="anchored" data-anchor-id="activity-covariate-models">2. Activity Covariate Models</h2>
-<p>Testing activity in endemic vs autoregressive components.</p>
+<ul>
+<li>Testing two mobility measures: raw activity vs mobility-weighted activity (MobilityLag).</li>
+<li>Testing activity in endemic vs autoregressive components.</li>
+</ul>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>Moptions <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"unchanged"</span>, <span class="st">"Moffset"</span>, <span class="st">"Mcovar"</span>)</span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>MmodelGrid <span class="ot">&lt;-</span> <span class="fu">expand.grid</span>(<span class="at">end =</span> Moptions, <span class="at">ar =</span> Moptions)</span>
-<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="fu">row.names</span>(MmodelGrid) <span class="ot">&lt;-</span> <span class="fu">do.call</span>(<span class="st">"paste"</span>, <span class="fu">c</span>(MmodelGrid, <span class="fu">list</span>(<span class="at">sep =</span> <span class="st">"|"</span>)))</span>
-<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>covid_fits_activity <span class="ot">&lt;-</span> <span class="fu">apply</span>(MmodelGrid, <span class="dv">1</span>, <span class="cf">function</span>(options) {</span>
-<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  updatecomp <span class="ot">&lt;-</span> <span class="cf">function</span>(comp, option) <span class="cf">switch</span>(option,</span>
-<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"unchanged"</span> <span class="ot">=</span> <span class="fu">list</span>(),</span>
-<span id="cb8-8"><a href="#cb8-8" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Moffset"</span> <span class="ot">=</span> <span class="fu">list</span>(<span class="at">offset =</span> comp<span class="sc">$</span>offset <span class="sc">*</span> activity_matrix),</span>
-<span id="cb8-9"><a href="#cb8-9" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Mcovar"</span> <span class="ot">=</span> <span class="fu">list</span>(<span class="at">f =</span> <span class="fu">update</span>(comp<span class="sc">$</span>f, <span class="sc">~</span>. <span class="sc">+</span> <span class="fu">log</span>(mobility))))</span>
-<span id="cb8-10"><a href="#cb8-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">update</span>(covid_fit_basic,</span>
-<span id="cb8-11"><a href="#cb8-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">end =</span> <span class="fu">updatecomp</span>(covid_fit_basic<span class="sc">$</span>control<span class="sc">$</span>end, options[<span class="dv">1</span>]),</span>
-<span id="cb8-12"><a href="#cb8-12" aria-hidden="true" tabindex="-1"></a>    <span class="at">ar =</span> <span class="fu">updatecomp</span>(covid_fit_basic<span class="sc">$</span>control<span class="sc">$</span>ar, options[<span class="dv">2</span>]),</span>
-<span id="cb8-13"><a href="#cb8-13" aria-hidden="true" tabindex="-1"></a>    <span class="at">data =</span> <span class="fu">list</span>(<span class="at">mobility =</span> activity_matrix))</span>
-<span id="cb8-14"><a href="#cb8-14" aria-hidden="true" tabindex="-1"></a>})</span>
-<span id="cb8-15"><a href="#cb8-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb8-16"><a href="#cb8-16" aria-hidden="true" tabindex="-1"></a>best_activity <span class="ot">&lt;-</span> covid_fits_activity[[<span class="st">'Mcovar|unchanged'</span>]]</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>activity_matrix <span class="ot">&lt;-</span> <span class="fu">create_matrix</span>(df, <span class="st">"date"</span>, <span class="st">"areaCode"</span>, <span class="st">"weekly_mean_activity"</span>)</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>mobilitylag_matrix <span class="ot">&lt;-</span> <span class="fu">create_matrix</span>(df, <span class="st">"date"</span>, <span class="st">"areaCode"</span>, <span class="st">"MobilityLag"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </div>
-<p><strong>Best model</strong>: Activity in endemic component (Mcovar|unchanged)</p>
-</section>
-<section id="mobility-based-weights" class="level2">
-<h2 class="anchored" data-anchor-id="mobility-based-weights">3. Mobility-Based Weights</h2>
-<p>Replace geographic adjacency with OD-matrix flows.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="st">"02_Modelling/create_graph.R"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Reading layer `LAD' from data source 
-  `/home/poshan/Desktop/phd/Metma_paper/code/using_surveillance/data/Boundary/LAD.gpkg' 
-  using driver `GPKG'
-Simple feature collection with 33 features and 12 fields
-Geometry type: MULTIPOLYGON
-Dimension:     XY
-Bounding box:  xmin: 503574.2 ymin: 155850.8 xmax: 561956.7 ymax: 200933.6
-Projected CRS: OSGB36 / British National Grid</code></pre>
+<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Function to fit all covariate combinations</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>fit_covariate_models <span class="ot">&lt;-</span> <span class="cf">function</span>(covariate_matrix, covariate_name) {</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  Moptions <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"unchanged"</span>, <span class="st">"Moffset"</span>, <span class="st">"Mcovar"</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>  MmodelGrid <span class="ot">&lt;-</span> <span class="fu">expand.grid</span>(<span class="at">end =</span> Moptions, <span class="at">ar =</span> Moptions)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>  fits <span class="ot">&lt;-</span> <span class="fu">apply</span>(MmodelGrid, <span class="dv">1</span>, <span class="cf">function</span>(options) {</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>    updatecomp <span class="ot">&lt;-</span> <span class="cf">function</span>(comp, option) <span class="cf">switch</span>(option,</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>      <span class="st">"unchanged"</span> <span class="ot">=</span> <span class="fu">list</span>(),</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>      <span class="st">"Moffset"</span> <span class="ot">=</span> <span class="fu">list</span>(<span class="at">offset =</span> comp<span class="sc">$</span>offset <span class="sc">*</span> covariate_matrix),</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>      <span class="st">"Mcovar"</span> <span class="ot">=</span> <span class="fu">list</span>(<span class="at">f =</span> <span class="fu">update</span>(comp<span class="sc">$</span>f, <span class="sc">~</span>. <span class="sc">+</span> <span class="fu">log</span>(mobility))))</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>    <span class="fu">update</span>(covid_fit_basic,</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>      <span class="at">end =</span> <span class="fu">updatecomp</span>(covid_fit_basic<span class="sc">$</span>control<span class="sc">$</span>end, options[<span class="dv">1</span>]),</span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>      <span class="at">ar =</span> <span class="fu">updatecomp</span>(covid_fit_basic<span class="sc">$</span>control<span class="sc">$</span>ar, options[<span class="dv">2</span>]),</span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>      <span class="at">data =</span> <span class="fu">list</span>(<span class="at">mobility =</span> covariate_matrix))</span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>  })</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">names</span>(fits) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(covariate_name, <span class="st">"_"</span>, <span class="fu">apply</span>(MmodelGrid, <span class="dv">1</span>, paste, <span class="at">collapse=</span><span class="st">"|"</span>))</span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">return</span>(fits)</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a><span class="co"># Fit both</span></span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>activity_fits <span class="ot">&lt;-</span> <span class="fu">fit_covariate_models</span>(activity_matrix, <span class="st">"Activity"</span>)</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>mobilitylag_fits <span class="ot">&lt;-</span> <span class="fu">fit_covariate_models</span>(mobilitylag_matrix, <span class="st">"MobilityLag"</span>)</span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a><span class="co"># Compare</span></span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>all_covariate_fits <span class="ot">&lt;-</span> <span class="fu">c</span>(activity_fits, mobilitylag_fits)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </div>
-<div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>mobility_nbOrder <span class="ot">&lt;-</span> mobility_weights_matrix</span>
-<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>covid_fit_mobility_wt <span class="ot">&lt;-</span> <span class="fu">update</span>(best_activity,</span>
-<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">f =</span> <span class="sc">~</span><span class="dv">1</span>, <span class="at">weights =</span> mobility_nbOrder))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-</div>
-</section>
-<section id="power-law-weights-final-model" class="level2">
-<h2 class="anchored" data-anchor-id="power-law-weights-final-model">4. Power-Law Weights (Final Model)</h2>
-<p>Estimate distance decay of transmission.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>covid_fit_powerlaw <span class="ot">&lt;-</span> <span class="fu">update</span>(best_activity,</span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">weights =</span> <span class="fu">W_powerlaw</span>(<span class="at">maxlag =</span> <span class="dv">5</span>)))</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract decay parameter</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>decay_param <span class="ot">&lt;-</span> <span class="fu">coef</span>(covid_fit_powerlaw)[<span class="st">"neweights.d"</span>]</span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>decay_ci <span class="ot">&lt;-</span> <span class="fu">confint</span>(covid_fit_powerlaw)[<span class="st">"neweights.d"</span>,]</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-</div>
-<p><strong>Power-law decay</strong>: d = 1.42 (95% CI: 1.22 - 1.62)</p>
-<p>Strong decay indicates transmission primarily local.</p>
-</section>
-</section>
-<section id="model-comparison" class="level1">
-<h1>Model Comparison</h1>
-<div class="cell">
-<div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>obs <span class="ot">&lt;-</span> <span class="fu">observed</span>(london_sts)[<span class="sc">-</span><span class="dv">1</span>, ]</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>comparison_df <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(</span>
-<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(covid_fit_basic, obs, <span class="st">"1. Baseline"</span>),</span>
-<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(best_activity, obs, <span class="st">"2. Activity (endemic)"</span>),</span>
-<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(covid_fit_mobility_wt, obs, <span class="st">"3. Mobility weights"</span>),</span>
-<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(covid_fit_powerlaw, obs, <span class="st">"4. Power-law (FINAL)"</span>)</span>
-<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>) <span class="sc">|&gt;</span></span>
-<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(AIC)</span>
-<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(comparison_df, <span class="at">digits =</span> <span class="dv">2</span>, <span class="at">caption =</span> <span class="st">"Model Comparison"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>obs <span class="ot">&lt;-</span> <span class="fu">observed</span>(london_sts)[<span class="sc">-</span><span class="dv">1</span>, ]</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>covariate_comparison <span class="ot">&lt;-</span> <span class="fu">map_dfr</span>(<span class="fu">names</span>(all_covariate_fits), <span class="cf">function</span>(name) {</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(all_covariate_fits[[name]], obs, name)</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>}) <span class="sc">|&gt;</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(AIC)</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(covariate_comparison, <span class="at">digits =</span> <span class="dv">2</span>, <span class="at">caption =</span> <span class="st">"Covariate Comparison"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
-<caption>Model Comparison</caption>
+<caption>Covariate Comparison</caption>
 <thead>
 <tr class="header">
 <th style="text-align: left;">Model</th>
@@ -362,13 +356,205 @@ Projected CRS: OSGB36 / British National Grid</code></pre>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;">4. Power-law (FINAL)</td>
+<td style="text-align: left;">MobilityLag_Mcovar|Mcovar</td>
+<td style="text-align: right;">139152.2</td>
+<td style="text-align: right;">9.56</td>
+<td style="text-align: right;">-69567.12</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MobilityLag_Mcovar|unchanged</td>
+<td style="text-align: right;">139179.9</td>
+<td style="text-align: right;">9.66</td>
+<td style="text-align: right;">-69581.93</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">MobilityLag_Mcovar|Moffset</td>
+<td style="text-align: right;">139193.0</td>
+<td style="text-align: right;">9.68</td>
+<td style="text-align: right;">-69588.50</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MobilityLag_unchanged|Mcovar</td>
+<td style="text-align: right;">139452.8</td>
+<td style="text-align: right;">9.49</td>
+<td style="text-align: right;">-69718.42</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Activity_Mcovar|unchanged</td>
+<td style="text-align: right;">139492.0</td>
+<td style="text-align: right;">9.61</td>
+<td style="text-align: right;">-69737.99</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activity_Mcovar|Mcovar</td>
+<td style="text-align: right;">139492.2</td>
+<td style="text-align: right;">9.60</td>
+<td style="text-align: right;">-69737.09</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Activity_Mcovar|Moffset</td>
+<td style="text-align: right;">139529.3</td>
+<td style="text-align: right;">9.64</td>
+<td style="text-align: right;">-69756.64</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activity_unchanged|Mcovar</td>
+<td style="text-align: right;">139550.3</td>
+<td style="text-align: right;">9.63</td>
+<td style="text-align: right;">-69767.15</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Activity_unchanged|unchanged</td>
+<td style="text-align: right;">139567.5</td>
+<td style="text-align: right;">9.66</td>
+<td style="text-align: right;">-69776.76</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MobilityLag_unchanged|unchanged</td>
+<td style="text-align: right;">139567.5</td>
+<td style="text-align: right;">9.66</td>
+<td style="text-align: right;">-69776.76</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">MobilityLag_unchanged|Moffset</td>
+<td style="text-align: right;">139598.3</td>
+<td style="text-align: right;">9.69</td>
+<td style="text-align: right;">-69792.14</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MobilityLag_Moffset|Mcovar</td>
+<td style="text-align: right;">139637.5</td>
+<td style="text-align: right;">9.50</td>
+<td style="text-align: right;">-69810.73</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Activity_unchanged|Moffset</td>
+<td style="text-align: right;">139638.1</td>
+<td style="text-align: right;">9.71</td>
+<td style="text-align: right;">-69812.04</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">MobilityLag_Moffset|unchanged</td>
+<td style="text-align: right;">139771.5</td>
+<td style="text-align: right;">9.67</td>
+<td style="text-align: right;">-69878.76</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">MobilityLag_Moffset|Moffset</td>
+<td style="text-align: right;">139805.4</td>
+<td style="text-align: right;">9.70</td>
+<td style="text-align: right;">-69895.70</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activity_Moffset|Mcovar</td>
+<td style="text-align: right;">140053.8</td>
+<td style="text-align: right;">9.76</td>
+<td style="text-align: right;">-70018.87</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Activity_Moffset|unchanged</td>
+<td style="text-align: right;">140128.3</td>
+<td style="text-align: right;">9.84</td>
+<td style="text-align: right;">-70057.15</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activity_Moffset|Moffset</td>
+<td style="text-align: right;">140237.7</td>
+<td style="text-align: right;">9.94</td>
+<td style="text-align: right;">-70111.85</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Select best overall</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>best_activity <span class="ot">&lt;-</span> all_covariate_fits[[covariate_comparison<span class="sc">$</span>Model[<span class="dv">1</span>]]]</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p><strong>Best covariate</strong>: MobilityLag_Mcovar|Mcovar</p>
+<p><strong>Best model</strong>: Mcovar|unchanged - Activity as log-covariate in endemic component only. This suggests higher mobility increases background/imported cases rather than affecting local reproduction rates. AIC improvement: 415.3.</p>
+</section>
+<section id="mobility-based-weights" class="level2">
+<h2 class="anchored" data-anchor-id="mobility-based-weights">3. Mobility-Based Weights</h2>
+<p>Replace geographic adjacency with OD-matrix flows.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="st">"R/create_graph.R"</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>mobility_nbOrder <span class="ot">&lt;-</span> mobility_weights_matrix</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Fit with both covariates</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>activity_mobility_wt <span class="ot">&lt;-</span> <span class="fu">update</span>(activity_fits[[<span class="st">'Activity_Mcovar|unchanged'</span>]],</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">f =</span> <span class="sc">~</span><span class="dv">1</span>, <span class="at">weights =</span> mobility_nbOrder))</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>mobilitylag_mobility_wt <span class="ot">&lt;-</span> <span class="fu">update</span>(mobilitylag_fits[[<span class="st">'MobilityLag_Mcovar|unchanged'</span>]],</span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">f =</span> <span class="sc">~</span><span class="dv">1</span>, <span class="at">weights =</span> mobility_nbOrder))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p><strong>Comparison</strong>: OD-matrix weights vs geographic adjacency for best covariate models.</p>
+</section>
+<section id="power-law-weights-final-model" class="level2">
+<h2 class="anchored" data-anchor-id="power-law-weights-final-model">4. Power-Law Weights (Final Model)</h2>
+<p>Estimate distance decay of transmission.</p>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>activity_powerlaw <span class="ot">&lt;-</span> <span class="fu">update</span>(activity_fits[[<span class="st">'Activity_Mcovar|unchanged'</span>]],</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">weights =</span> <span class="fu">W_powerlaw</span>(<span class="at">maxlag =</span> <span class="dv">5</span>)))</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>mobilitylag_powerlaw <span class="ot">&lt;-</span> <span class="fu">update</span>(mobilitylag_fits[[<span class="st">'MobilityLag_Mcovar|unchanged'</span>]],</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">ne =</span> <span class="fu">list</span>(<span class="at">weights =</span> <span class="fu">W_powerlaw</span>(<span class="at">maxlag =</span> <span class="dv">5</span>)))</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Extract decay parameters</span></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>activity_decay <span class="ot">&lt;-</span> <span class="fu">coef</span>(activity_powerlaw)[<span class="st">"neweights.d"</span>]</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>mobilitylag_decay <span class="ot">&lt;-</span> <span class="fu">coef</span>(mobilitylag_powerlaw)[<span class="st">"neweights.d"</span>]</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+<p><strong>Power-law decay</strong>: - Activity: d = 1.42 - MobilityLag: d = 1.51</p>
+<p>Strong decay indicates transmission primarily local.</p>
+</section>
+</section>
+<section id="model-comparison" class="level1">
+<h1>Model Comparison</h1>
+<div class="cell">
+<div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>obs <span class="ot">&lt;-</span> <span class="fu">observed</span>(london_sts)[<span class="sc">-</span><span class="dv">1</span>, ]</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>comparison_df <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(</span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(covid_fit_basic, obs, <span class="st">"1. Baseline"</span>),</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(activity_fits[[<span class="st">'Activity_Mcovar|unchanged'</span>]], obs, <span class="st">"2a. Activity (endemic)"</span>),</span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(mobilitylag_fits[[<span class="st">'MobilityLag_Mcovar|unchanged'</span>]], obs, <span class="st">"2b. MobilityLag (endemic)"</span>),</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(activity_mobility_wt, obs, <span class="st">"3a. Activity + OD weights"</span>),</span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(mobilitylag_mobility_wt, obs, <span class="st">"3b. MobilityLag + OD weights"</span>),</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(activity_powerlaw, obs, <span class="st">"4a. Activity + Power-law"</span>),</span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get_diagnostics</span>(mobilitylag_powerlaw, obs, <span class="st">"4b. MobilityLag + Power-law"</span>)</span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a>) <span class="sc">|&gt;</span></span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(AIC)</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(comparison_df, <span class="at">digits =</span> <span class="dv">2</span>, <span class="at">caption =</span> <span class="st">"Full Model Comparison"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<caption>Full Model Comparison</caption>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">AIC</th>
+<th style="text-align: right;">RMSE</th>
+<th style="text-align: right;">LogLik</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">4b. MobilityLag + Power-law</td>
+<td style="text-align: right;">138796.1</td>
+<td style="text-align: right;">9.51</td>
+<td style="text-align: right;">-69389.05</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">4a. Activity + Power-law</td>
 <td style="text-align: right;">138943.3</td>
 <td style="text-align: right;">9.41</td>
 <td style="text-align: right;">-69462.66</td>
 </tr>
+<tr class="odd">
+<td style="text-align: left;">2b. MobilityLag (endemic)</td>
+<td style="text-align: right;">139179.9</td>
+<td style="text-align: right;">9.66</td>
+<td style="text-align: right;">-69581.93</td>
+</tr>
 <tr class="even">
-<td style="text-align: left;">2. Activity (endemic)</td>
+<td style="text-align: left;">2a. Activity (endemic)</td>
 <td style="text-align: right;">139492.0</td>
 <td style="text-align: right;">9.61</td>
 <td style="text-align: right;">-69737.99</td>
@@ -380,7 +566,13 @@ Projected CRS: OSGB36 / British National Grid</code></pre>
 <td style="text-align: right;">-69776.76</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">3. Mobility weights</td>
+<td style="text-align: left;">3b. MobilityLag + OD weights</td>
+<td style="text-align: right;">139796.1</td>
+<td style="text-align: right;">9.94</td>
+<td style="text-align: right;">-69890.08</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3a. Activity + OD weights</td>
 <td style="text-align: right;">140396.8</td>
 <td style="text-align: right;">10.02</td>
 <td style="text-align: right;">-70190.41</td>
@@ -388,35 +580,42 @@ Projected CRS: OSGB36 / British National Grid</code></pre>
 </tbody>
 </table>
 </div>
+<div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Select best overall</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>best_model_name <span class="ot">&lt;-</span> comparison_df<span class="sc">$</span>Model[<span class="dv">1</span>]</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>covid_fit_final <span class="ot">&lt;-</span> <span class="cf">if</span>(<span class="fu">grepl</span>(<span class="st">"Activity"</span>, best_model_name)) {</span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span>(<span class="fu">grepl</span>(<span class="st">"Power-law"</span>, best_model_name)) activity_powerlaw <span class="cf">else</span> activity_mobility_wt</span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>} <span class="cf">else</span> {</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span>(<span class="fu">grepl</span>(<span class="st">"Power-law"</span>, best_model_name)) mobilitylag_powerlaw <span class="cf">else</span> mobilitylag_mobility_wt</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </div>
 <p><strong>Final model selected</strong>: Power-law weights with activity in endemic component.</p>
 </section>
 <section id="final-model-results" class="level1">
 <h1>Final Model Results</h1>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(covid_fit_powerlaw, <span class="at">idx2Exp =</span> <span class="cn">TRUE</span>, <span class="at">amplitudeShift =</span> <span class="cn">TRUE</span>, <span class="at">maxEV =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">summary</span>(covid_fit_final, <span class="at">idx2Exp =</span> <span class="cn">TRUE</span>, <span class="at">amplitudeShift =</span> <span class="cn">TRUE</span>, <span class="at">maxEV =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
 Call: 
 hhh4(stsObj = object$stsObj, control = control)
 
 Coefficients:
-                      Estimate    Std. Error
-exp(ar.1)               0.133492    0.010873
-exp(ne.1)               0.602530    0.018999
-exp(end.1)            602.854316  103.902806
-exp(end.t)              0.968760    0.005101
-end.A(2 * pi * t/52)    2.973778    0.091362
-end.s(2 * pi * t/52)    2.981288    0.009302
-end.log(mobility)      -0.582825    0.086354
-exp(neweights.d)        4.137707    0.426657
-overdisp                3.078182    0.038753
+                      Estimate   Std. Error
+exp(ar.1)              0.128997   0.010822 
+exp(ne.1)              0.524472   0.019745 
+exp(end.1)             8.682001   3.072874 
+exp(end.t)             0.952626   0.004671 
+end.A(2 * pi * t/52)   3.043366   0.082888 
+end.s(2 * pi * t/52)   3.035435   0.008292 
+end.log(mobility)     -3.474287   0.229270 
+exp(neweights.d)       4.546471   0.510024 
+overdisp               3.057988   0.038496 
 
-Epidemic dominant eigenvalue:  0.74 
+Epidemic dominant eigenvalue:  0.65 
 
-Log-likelihood:   -69462.66 
-AIC:              138943.3 
-BIC:              139020.8 
+Log-likelihood:   -69389.05 
+AIC:              138796.1 
+BIC:              138873.5 
 
 Number of units:        983 
 Number of time points:  41 </code></pre>
@@ -425,7 +624,7 @@ Number of time points:  41 </code></pre>
 <section id="component-decomposition" class="level2">
 <h2 class="anchored" data-anchor-id="component-decomposition">Component Decomposition</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_powerlaw, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">total =</span> <span class="cn">TRUE</span>) <span class="ot">-&gt;</span> final_fit_comp</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_final, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">total =</span> <span class="cn">TRUE</span>) <span class="ot">-&gt;</span> final_fit_comp</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
@@ -433,15 +632,15 @@ Number of time points:  41 </code></pre>
 </figure>
 </div>
 </div>
-<div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>final_props <span class="ot">&lt;-</span> <span class="fu">colSums</span>(final_fit_comp<span class="sc">$</span>Overall)[<span class="dv">3</span><span class="sc">:</span><span class="dv">5</span>] <span class="sc">/</span> <span class="fu">sum</span>(final_fit_comp<span class="sc">$</span>Overall[,<span class="dv">1</span>])</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>prop_df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">Component =</span> <span class="fu">c</span>(<span class="st">"Endemic"</span>, <span class="st">"Autoregressive"</span>, <span class="st">"Neighborhood"</span>),</span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">Proportion =</span> final_props,</span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">Percentage =</span> <span class="fu">paste0</span>(<span class="fu">round</span>(final_props <span class="sc">*</span> <span class="dv">100</span>, <span class="dv">1</span>), <span class="st">"%"</span>)</span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(prop_df, <span class="at">row.names =</span> <span class="cn">FALSE</span>, <span class="at">caption =</span> <span class="st">"Mean Component Contributions"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>final_props <span class="ot">&lt;-</span> <span class="fu">colSums</span>(final_fit_comp<span class="sc">$</span>Overall)[<span class="dv">3</span><span class="sc">:</span><span class="dv">5</span>] <span class="sc">/</span> <span class="fu">sum</span>(final_fit_comp<span class="sc">$</span>Overall[,<span class="dv">1</span>])</span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>prop_df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">Component =</span> <span class="fu">c</span>(<span class="st">"Endemic"</span>, <span class="st">"Autoregressive"</span>, <span class="st">"Neighborhood"</span>),</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">Proportion =</span> final_props,</span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">Percentage =</span> <span class="fu">paste0</span>(<span class="fu">round</span>(final_props <span class="sc">*</span> <span class="dv">100</span>, <span class="dv">1</span>), <span class="st">"%"</span>)</span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a><span class="fu">kable</span>(prop_df, <span class="at">row.names =</span> <span class="cn">FALSE</span>, <span class="at">caption =</span> <span class="st">"Mean Component Contributions"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <caption>Mean Component Contributions</caption>
@@ -455,18 +654,18 @@ Number of time points:  41 </code></pre>
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">Endemic</td>
-<td style="text-align: right;">0.3747410</td>
-<td style="text-align: left;">37.5%</td>
+<td style="text-align: right;">0.4448044</td>
+<td style="text-align: left;">44.5%</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Autoregressive</td>
-<td style="text-align: right;">0.1134029</td>
-<td style="text-align: left;">11.3%</td>
+<td style="text-align: right;">0.1095974</td>
+<td style="text-align: left;">11%</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Neighborhood</td>
-<td style="text-align: right;">0.5118562</td>
-<td style="text-align: left;">51.2%</td>
+<td style="text-align: right;">0.4455982</td>
+<td style="text-align: left;">44.6%</td>
 </tr>
 </tbody>
 </table>
@@ -478,8 +677,8 @@ Number of time points:  41 </code></pre>
 <section id="seasonality" class="level3">
 <h3 class="anchored" data-anchor-id="seasonality">Seasonality</h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_powerlaw, <span class="at">type =</span> <span class="st">"season"</span>, <span class="at">components =</span> <span class="st">"end"</span>,</span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">"Seasonal Effect on Endemic Component"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_final, <span class="at">type =</span> <span class="st">"season"</span>, <span class="at">components =</span> <span class="st">"end"</span>,</span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">"Seasonal Effect on Endemic Component"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
@@ -492,8 +691,8 @@ Number of time points:  41 </code></pre>
 <section id="spatial-decay" class="level3">
 <h3 class="anchored" data-anchor-id="spatial-decay">Spatial Decay</h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_powerlaw, <span class="at">type =</span> <span class="st">"neweights"</span>,</span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">"Power-Law Distance Decay of Transmission"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_final, <span class="at">type =</span> <span class="st">"neweights"</span>,</span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">"Power-Law Distance Decay of Transmission"</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
@@ -506,10 +705,10 @@ Number of time points:  41 </code></pre>
 <section id="fitted-components-top-areas" class="level3">
 <h3 class="anchored" data-anchor-id="fitted-components-top-areas">Fitted Components (Top Areas)</h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>top_areas <span class="ot">&lt;-</span> <span class="fu">order</span>(<span class="fu">colSums</span>(<span class="fu">observed</span>(london_sts)), <span class="at">decreasing =</span> <span class="cn">TRUE</span>)[<span class="dv">1</span><span class="sc">:</span><span class="dv">6</span>]</span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">3</span>), <span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>))</span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_powerlaw, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">units =</span> top_areas,</span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>     <span class="at">hide0s =</span> <span class="cn">TRUE</span>, <span class="at">legend =</span> <span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>top_areas <span class="ot">&lt;-</span> <span class="fu">order</span>(<span class="fu">colSums</span>(<span class="fu">observed</span>(london_sts)), <span class="at">decreasing =</span> <span class="cn">TRUE</span>)[<span class="dv">1</span><span class="sc">:</span><span class="dv">6</span>]</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">2</span>, <span class="dv">3</span>), <span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">2</span>, <span class="dv">1</span>))</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_final, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">units =</span> top_areas,</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>     <span class="at">hide0s =</span> <span class="cn">TRUE</span>, <span class="at">legend =</span> <span class="dv">1</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
@@ -522,7 +721,7 @@ Number of time points:  41 </code></pre>
 <section id="overall-fit" class="level3">
 <h3 class="anchored" data-anchor-id="overall-fit">Overall Fit</h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_powerlaw, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">total =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb23"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(covid_fit_final, <span class="at">type =</span> <span class="st">"fitted"</span>, <span class="at">total =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output-display">
 <div>
 <figure class="figure">
@@ -537,16 +736,16 @@ Number of time points:  41 </code></pre>
 <section id="conclusions" class="level1">
 <h1>Conclusions</h1>
 <ol type="1">
-<li><p><strong>Activity matters</strong>: Including mobility/activity in endemic component substantially improves fit (ΔAIC = 75.5)</p></li>
-<li><p><strong>Local transmission dominates</strong>: Autoregressive component explains 11.3% of cases</p></li>
-<li><p><strong>Strong distance decay</strong>: Power-law parameter d = 1.42 suggests transmission drops rapidly beyond first-order neighbors</p></li>
+<li><p><strong>Activity matters</strong>: Including mobility/activity in endemic component substantially improves fit (AIC reduced by = 771.4)</p></li>
+<li><p><strong>Spatial transmission dominates</strong>: Neighborhood component explains 44.6% of cases, indicating strong between-MSOA spread</p></li>
+<li><p><strong>Strong distance decay</strong>: Power-law parameter d = 1.51 suggests transmission drops rapidly beyond first-order neighbors</p></li>
 <li><p><strong>Seasonality present</strong>: Peak transmission in NA months</p></li>
 </ol>
 </section>
 <section id="session-info" class="level1">
 <h1>Session Info</h1>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sessionInfo</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>R version 4.5.2 (2025-10-31)
 Platform: x86_64-pc-linux-gnu
@@ -598,9 +797,14 @@ loaded via a namespace (and not attached):
 [52] jsonlite_2.0.0        R6_2.6.1              units_1.0-0          </code></pre>
 </div>
 </div>
+
 </section>
 
-</main>
+<div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-meyer2014power" class="csl-entry" role="listitem">
+Meyer, Sebastian, and Leonhard Held. 2014. <span>“Power-Law Models for Infectious Disease Spread.”</span>
+</div>
+</div></section></div></main>
 <!-- /main column -->
 <script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {

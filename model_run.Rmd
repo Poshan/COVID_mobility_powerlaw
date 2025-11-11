@@ -343,13 +343,13 @@ plot(covid_fit_final, type = "fitted", total = TRUE)
 
 # Conclusions
 
-1. **Activity matters**: Including mobility/activity in endemic component substantially improves fit (AIC reduced by = `r round(AIC(covid_fit_basic) - AIC(best_activity), 1)`)
+1. **Activity matters**: Including mobility/activity in endemic component substantially improves fit (AIC reduced by = `r round(AIC(covid_fit_basic) - AIC(covid_fit_final), 1)`)
 
 2. **Spatial transmission dominates**: Neighborhood component explains `r round(final_props["epi.neighbours"]*100, 1)`% of cases, indicating strong between-MSOA spread
 
-3. **Strong distance decay**: Power-law parameter d = `r round(decay_param, 2)` suggests transmission drops rapidly beyond first-order neighbors
+3. **Strong distance decay**: Power-law parameter d = `r round(mobilitylag_decay, 2)` suggests transmission drops rapidly beyond first-order neighbors
 
-4. **Seasonality present**: Peak transmission in `r ifelse(coef(covid_fit_powerlaw)["end.s(2 * pi * t/52)"] < 0, "winter", "summer")` months
+4. **Seasonality present**: Peak transmission in `r ifelse(coef(covid_fit_final)["end.s(2 * pi * t/52)"] < 0, "winter", "summer")` months
 
 # Session Info
 ```{r session-info}
